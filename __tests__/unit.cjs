@@ -175,6 +175,27 @@ const runTests = () => {
   deepStrictEqual(JSONStringify(JSONParse(test5JSON)), test5JSON);
   console.log("5 test round-trip passed");
 
+  deepStrictEqual(
+    JSONParse('{"id":9007199254740993,"keep":1}', (key, value) =>
+      key === "id" ? undefined : value,
+    ),
+    { keep: 1 },
+  );
+  deepStrictEqual(
+    JSONParse("-9007199254740993", (_key, value) =>
+      typeof value === "bigint" ? String(value) : value,
+    ),
+    "-9007199254740993",
+  );
+  deepStrictEqual(
+    JSONParse('[9007199254740993,1,"9n","9nn"]', (_key, value) => {
+      if (typeof value === "bigint") return `big:${value}`;
+      return typeof value === "string" ? value.toUpperCase() : value;
+    }),
+    ["big:9007199254740993", 1, "9N", "9NN"],
+  );
+  console.log("Converted-value reviver tests passed");
+
   deepStrictEqual(JSONParse(test6JSON), test6Obj);
   console.log("6 test passed");
   deepStrictEqual(JSONStringify(JSONParse(test6JSON)), test6JSON);

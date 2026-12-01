@@ -408,10 +408,10 @@ const convertMarkedBigIntsReviver = (key, value, context, userReviver) => {
   const isCustomFormatBigInt =
     typeof value === "string" && customFormat.test(value);
 
-  if (isCustomFormatBigInt) return BigInt(value.slice(0, -1));
+  if (isCustomFormatBigInt) value = BigInt(value.slice(0, -1));
 
   const isNoiseValue = typeof value === "string" && noiseValue.test(value);
-  if (isNoiseValue) return value.slice(0, -1);
+  if (isNoiseValue) value = value.slice(0, -1);
 
   const hasUserReviver = typeof userReviver === "function";
 
@@ -440,7 +440,7 @@ const JSONParseV2 = (text, reviver) => {
     const isInt = context && intRegex.test(context.source);
     const isBigInt = isBigNumber && isInt;
 
-    if (isBigInt) return BigInt(context.source);
+    if (isBigInt) value = BigInt(context.source);
 
     const hasCustomReviver = typeof reviver === "function";
 
