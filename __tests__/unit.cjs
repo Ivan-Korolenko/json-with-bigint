@@ -123,6 +123,33 @@ function buildDeepNestedJSON(depth) {
 const deepNestedJSON = buildDeepNestedJSON(5000);
 
 const runTests = () => {
+  const holderValues = [
+    { redact: true, secret: "root", visible: 1 },
+    { nested: { redact: true, secret: "nested", visible: 2 } },
+    [{ redact: true, secret: "array", visible: 3 }],
+  ];
+  function holderReplacer(key, value) {
+    return key === "secret" && this?.redact ? undefined : value;
+  }
+  const rawJSONDescriptor = Object.getOwnPropertyDescriptor(JSON, "rawJSON");
+  const modes = rawJSONDescriptor ? ["native", "fallback"] : ["fallback"];
+  for (const mode of modes) {
+    try {
+      if (mode === "fallback") delete JSON.rawJSON;
+      for (const value of holderValues) {
+        deepStrictEqual(
+          JSONStringify(value, holderReplacer),
+          JSON.stringify(value, holderReplacer),
+        );
+      }
+      console.log(`Replacer holder tests passed (${mode})`);
+    } finally {
+      if (rawJSONDescriptor) {
+        Object.defineProperty(JSON, "rawJSON", rawJSONDescriptor);
+      }
+    }
+  }
+
   deepStrictEqual(JSONParse(test1JSON), test1Obj);
   console.log("1 test passed");
   deepStrictEqual(JSONStringify(JSONParse(test1JSON)), test1JSON);
