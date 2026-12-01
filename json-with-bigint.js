@@ -292,12 +292,12 @@ const JSONStringify = (value, replacer, space) => {
     if (supportsRawJSON) {
       return originalStringify(
         value,
-        (key, val) => {
+        function (key, val) {
           if (typeof val === "bigint") return JSON.rawJSON(val.toString());
 
           const hasFunctionReplacer = typeof replacer === "function";
 
-          if (hasFunctionReplacer) return replacer(key, val);
+          if (hasFunctionReplacer) return replacer.call(this, key, val);
 
           const isKeyInArrayReplacer =
             Array.isArray(replacer) && replacer.includes(key);
@@ -314,7 +314,7 @@ const JSONStringify = (value, replacer, space) => {
 
     const convertedToCustomJSON = originalStringify(
       value,
-      (key, val) => {
+      function (key, val) {
         const isNoise = typeof val === "string" && noiseValue.test(val);
 
         if (isNoise) return val.toString() + "n"; // Mark noise values with additional "n" to offset the deletion of one "n" during the processing
@@ -323,7 +323,7 @@ const JSONStringify = (value, replacer, space) => {
 
         const hasFunctionReplacer = typeof replacer === "function";
 
-        if (hasFunctionReplacer) return replacer(key, val);
+        if (hasFunctionReplacer) return replacer.call(this, key, val);
 
         const isKeyInArrayReplacer =
           Array.isArray(replacer) && replacer.includes(key);
