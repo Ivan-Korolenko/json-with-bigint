@@ -165,6 +165,35 @@ const runTests = () => {
   deepStrictEqual(JSONStringify(JSONParse(test3JSON)), test3JSON);
   console.log("3 test round-trip passed");
 
+  const bigIntLeaf = {
+    positive: 9007199254740993n,
+    negative: -9007199254740993n,
+  };
+  let deepBigInts = bigIntLeaf;
+  for (let i = 0; i < 5000; i++) deepBigInts = { nested: deepBigInts };
+  const rawJSONDescriptor = Object.getOwnPropertyDescriptor(JSON, "rawJSON");
+  const isRawJSONDescriptor = Object.getOwnPropertyDescriptor(JSON, "isRawJSON");
+  const stringifyModes = rawJSONDescriptor ? ["native", "fallback"] : ["fallback"];
+  for (const mode of stringifyModes) {
+    try {
+      if (mode === "fallback") {
+        delete JSON.rawJSON;
+        delete JSON.isRawJSON;
+      }
+      let result = JSONParse(JSONStringify(deepBigInts));
+      for (let i = 0; i < 5000; i++) result = result.nested;
+      deepStrictEqual(result, bigIntLeaf);
+      console.log(`Deep BigInt round-trip passed (${mode})`);
+    } finally {
+      if (rawJSONDescriptor) {
+        Object.defineProperty(JSON, "rawJSON", rawJSONDescriptor);
+      }
+      if (isRawJSONDescriptor) {
+        Object.defineProperty(JSON, "isRawJSON", isRawJSONDescriptor);
+      }
+    }
+  }
+
   deepStrictEqual(JSONParse(test4JSON), test4Obj);
   console.log("4 test passed");
   deepStrictEqual(JSONStringify(JSONParse(test4JSON)), test4JSON);
