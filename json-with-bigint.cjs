@@ -34,10 +34,7 @@ const isUnstringifiable = (val) =>
  * @returns {boolean} True if the value is a RawJSON instance.
  */
 const isRawJSON = (val) =>
-  val !== null &&
-  typeof val === "object" &&
-  val.constructor &&
-  val.constructor.name === "RawJSON";
+  typeof JSON.isRawJSON === "function" && JSON.isRawJSON(val);
 
 /**
  * Iteratively converts a JS value to a JSON string.
