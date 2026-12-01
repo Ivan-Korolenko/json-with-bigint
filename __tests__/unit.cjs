@@ -163,6 +163,23 @@ const runTests = () => {
   deepStrictEqual(JSONParse(JSONStringify(test8Obj, null, 2)), test8Obj);
   console.log("8 test round-trip passed");
 
+  const nonNumericValues = [
+    { json: '{"toString":null}', value: { toString: null } },
+    {
+      json: '{"nested":[{"toString":"data","valueOf":false}]}',
+      value: { nested: [{ toString: "data", valueOf: false }] },
+    },
+    {
+      json: '{"toString":42,"id":9007199254740993}',
+      value: { toString: 42, id: 9007199254740993n },
+    },
+  ];
+  for (const { json, value } of nonNumericValues) {
+    deepStrictEqual(JSONParse(json), value);
+    deepStrictEqual(JSONParse(json, (_key, parsed) => parsed), value);
+  }
+  console.log("Non-numeric value coercion tests passed");
+
   try {
     JSONParse(JSONStringify(JSONParse(deepNestedJSON.json)));
     console.log("Deep nested test passed");
