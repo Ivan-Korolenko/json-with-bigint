@@ -200,6 +200,22 @@ const runTests = () => {
         );
       }
       console.log(`Replacer holder tests passed (${mode})`);
+      for (const value of [
+        { "": "root", keep: 1 },
+        { nested: { "": "nested", keep: 2 } },
+        [{ "": "array", keep: 3 }],
+      ]) {
+        for (const replacer of [
+          ["nested", "keep"],
+          ["", "nested", "keep"],
+        ]) {
+          deepStrictEqual(
+            JSONStringify(value, replacer),
+            JSON.stringify(value, replacer),
+          );
+        }
+      }
+      console.log(`Empty-string key allowlist tests passed (${mode})`);
     } finally {
       if (rawJSONDescriptor) {
         Object.defineProperty(JSON, "rawJSON", rawJSONDescriptor);
