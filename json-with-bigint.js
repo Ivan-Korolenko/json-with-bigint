@@ -308,9 +308,9 @@ const createStringifyReplacer = (replacer, mapBigInt, markNoise) => {
   const propertyList = Array.isArray(replacer)
     ? new Set(replacer.map(String))
     : null;
+  let isTopLevel = true;
 
   return function (key, val) {
-    const isTopLevel = key === "";
     const isPlainHolderObject =
       typeof this === "object" && this !== null && !Array.isArray(this);
     const isFilteredKey =
@@ -319,6 +319,7 @@ const createStringifyReplacer = (replacer, mapBigInt, markNoise) => {
       isPlainHolderObject &&
       !propertyList.has(String(key));
 
+    isTopLevel = false;
     if (isFilteredKey) return undefined;
 
     if (isFunctionReplacer) {
