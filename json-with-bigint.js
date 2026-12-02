@@ -597,8 +597,21 @@ const JSONParse = (text, reviver) => {
   // Native JSON.parse coerces non-string input via toString, so delegate to it
   if (typeof text !== "string" || !text) return originalParse(text, reviver);
 
+  let reviverFailed = false;
+  const guardedReviver =
+    typeof reviver === "function"
+      ? function (...args) {
+          try {
+            return Reflect.apply(reviver, this, args);
+          } catch (error) {
+            reviverFailed = true;
+            throw error;
+          }
+        }
+      : reviver;
+
   try {
-    if (isContextSourceSupported()) return JSONParseV2(text, reviver); // Shortcut to a faster (2x) and simpler version
+    if (isContextSourceSupported()) return JSONParseV2(text, guardedReviver); // Shortcut to a faster (2x) and simpler version
 
     // Find and mark big numbers with "n"
     const serializedData = serializeBigInts(text);
@@ -609,11 +622,11 @@ const JSONParse = (text, reviver) => {
         key,
         value,
         context,
-        reviver,
+        guardedReviver,
       );
     });
   } catch (error) {
-    if (error instanceof RangeError) {
+    if (error instanceof RangeError && !reviverFailed) {
       const serializedData = serializeBigInts(text);
       const parsed = originalParse(serializedData);
 
