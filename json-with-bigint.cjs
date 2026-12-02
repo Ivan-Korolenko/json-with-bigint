@@ -451,10 +451,15 @@ const isContextSourceSupported = () => {
  * @param {Reviver} [userReviver] User's custom reviver function.
  * @returns {any} The transformed value.
  */
-const convertMarkedBigIntsReviver = (key, value, context, userReviver) => {
+const convertMarkedBigIntsReviver = function (
+  key,
+  value,
+  context,
+  userReviver,
+) {
   value = decodeMarkedString(value);
 
-  return applyUserReviver(userReviver, undefined, key, value, context);
+  return applyUserReviver(userReviver, this, key, value, context);
 };
 
 /**
@@ -469,7 +474,7 @@ const convertMarkedBigIntsReviver = (key, value, context, userReviver) => {
  * @returns {any} Parsed JavaScript value.
  */
 const JSONParseV2 = (text, reviver) => {
-  return JSON.parse(text, (key, value, context) => {
+  return JSON.parse(text, function (key, value, context) {
     const isNumber = typeof value === "number";
     const isBigNumber =
       isNumber &&
@@ -481,7 +486,7 @@ const JSONParseV2 = (text, reviver) => {
 
     if (isBigInt) value = BigInt(context.source);
 
-    return applyUserReviver(reviver, undefined, key, value, context);
+    return applyUserReviver(reviver, this, key, value, context);
   });
 };
 
@@ -600,9 +605,15 @@ const JSONParse = (text, reviver) => {
     // Find and mark big numbers with "n"
     const serializedData = serializeBigInts(text);
 
-    return originalParse(serializedData, (key, value, context) =>
-      convertMarkedBigIntsReviver(key, value, context, reviver),
-    );
+    return originalParse(serializedData, function (key, value, context) {
+      return convertMarkedBigIntsReviver.call(
+        this,
+        key,
+        value,
+        context,
+        reviver,
+      );
+    });
   } catch (error) {
     if (error instanceof RangeError) {
       const serializedData = serializeBigInts(text);
