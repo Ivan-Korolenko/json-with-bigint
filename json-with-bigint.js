@@ -31,6 +31,38 @@ const isRawJSON = (val) =>
   typeof JSON.isRawJSON === "function" && JSON.isRawJSON(val);
 
 /**
+ * Decodes custom-format BigInt strings and unescapes noise strings.
+ *
+ * @param {any} value Candidate value to decode.
+ * @returns {any} Converted BigInt, unescaped noise string, or original value.
+ */
+const decodeMarkedString = (value) => {
+  if (typeof value !== "string") return value;
+
+  if (customFormat.test(value)) return BigInt(value.slice(0, -1));
+
+  if (noiseValue.test(value)) return value.slice(0, -1);
+
+  return value;
+};
+
+/**
+ * Invokes a user reviver function if provided, preserving receiver and arguments.
+ *
+ * @param {Reviver | undefined} reviver Custom reviver callback.
+ * @param {any} thisArg Receiver value (`this`) for the callback.
+ * @param {string | number | undefined} key Current property key or array index.
+ * @param {any} value Current value.
+ * @param {{ source: string }} [context] Native JSON.parse reviver context when available.
+ * @returns {any} Transformed value or original value when reviver is absent.
+ */
+const applyUserReviver = (reviver, thisArg, key, value, context) => {
+  if (typeof reviver !== "function") return value;
+
+  return reviver.call(thisArg, key, value, context);
+};
+
+/**
  * Iteratively converts a JS value to a JSON string.
  * Used as a fallback when the native JSON.stringify hits the Maximum Call Stack size.
  * Fully compliant with JSON formatting (space), replacers, and toJSON behaviors.
@@ -53,10 +85,11 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
   const propertyList = Array.isArray(replacer)
     ? new Set(replacer.map(String))
     : null;
+  const supportsRawJSON = "rawJSON" in JSON;
 
   /**
-   * Prepares a value for stringification by resolving toJSON, handling BigInts,
-   * applying custom replacers, and unwrapping primitive objects.
+   * Prepares a value for stringification by resolving toJSON, applying custom replacers,
+   * handling BigInts/noise strings, and unwrapping primitive objects.
    *
    * @param {object|Array} parent The parent object or array holding the value.
    * @param {string} key The key associated with the value.
@@ -69,20 +102,6 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
 
     if (hasToJSON) {
       val = val.toJSON(key);
-    }
-
-    const isNoise = typeof val === "string" && noiseValue.test(val);
-
-    if (isNoise) return val + "n";
-
-    const isBigInt = typeof val === "bigint";
-
-    if (isBigInt) {
-      const supportsRawJSON = "rawJSON" in JSON;
-
-      if (supportsRawJSON) return JSON.rawJSON(val.toString());
-
-      return val.toString() + "n";
     }
 
     if (isFunctionReplacer) {
@@ -100,6 +119,16 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
       if (isPrimitiveWrapper) {
         val = val.valueOf();
       }
+    }
+
+    if (!supportsRawJSON && typeof val === "string" && noiseValue.test(val)) {
+      return val + "n";
+    }
+
+    if (typeof val === "bigint") {
+      if (supportsRawJSON) return JSON.rawJSON(val.toString());
+
+      return val.toString() + "n";
     }
 
     return val;
@@ -266,6 +295,49 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
 };
 
 /**
+ * Builds a native JSON.stringify replacer callback that filters object keys by allowlist,
+ * invokes custom replacers on original values, marks noise strings, and maps BigInts.
+ *
+ * @param {Replacer | Array<string | number> | null | undefined} replacer User replacer function or property allowlist.
+ * @param {(val: bigint) => any} mapBigInt Mapper converting BigInt values to JSON.rawJSON or suffixed strings.
+ * @param {boolean} markNoise Whether to append an extra `"n"` to noise strings for fallback unescaping.
+ * @returns {(this: any, key: string, val: any) => any} Replacer callback for native JSON.stringify.
+ */
+const createStringifyReplacer = (replacer, mapBigInt, markNoise) => {
+  const isFunctionReplacer = typeof replacer === "function";
+  const propertyList = Array.isArray(replacer)
+    ? new Set(replacer.map(String))
+    : null;
+
+  return function (key, val) {
+    const isTopLevel = key === "";
+    const isPlainHolderObject =
+      typeof this === "object" && this !== null && !Array.isArray(this);
+    const isFilteredKey =
+      !isTopLevel &&
+      propertyList !== null &&
+      isPlainHolderObject &&
+      !propertyList.has(String(key));
+
+    if (isFilteredKey) return undefined;
+
+    if (isFunctionReplacer) {
+      val = replacer.call(this, key, val);
+    }
+
+    if (markNoise && typeof val === "string" && noiseValue.test(val)) {
+      return val + "n";
+    }
+
+    if (typeof val === "bigint") {
+      return mapBigInt(val);
+    }
+
+    return val;
+  };
+};
+
+/**
  * Converts a JavaScript value to a JSON string.
  *
  * Supports serialization of BigInt values using two strategies:
@@ -289,20 +361,11 @@ const JSONStringify = (value, replacer, space) => {
     if (supportsRawJSON) {
       return originalStringify(
         value,
-        function (key, val) {
-          if (typeof val === "bigint") return JSON.rawJSON(val.toString());
-
-          const hasFunctionReplacer = typeof replacer === "function";
-
-          if (hasFunctionReplacer) return replacer.call(this, key, val);
-
-          const isKeyInArrayReplacer =
-            Array.isArray(replacer) && replacer.includes(key);
-
-          if (isKeyInArrayReplacer) return val;
-
-          return val;
-        },
+        createStringifyReplacer(
+          replacer,
+          (val) => JSON.rawJSON(val.toString()),
+          false,
+        ),
         space,
       );
     }
@@ -311,24 +374,7 @@ const JSONStringify = (value, replacer, space) => {
 
     const convertedToCustomJSON = originalStringify(
       value,
-      function (key, val) {
-        const isNoise = typeof val === "string" && noiseValue.test(val);
-
-        if (isNoise) return val.toString() + "n"; // Mark noise values with additional "n" to offset the deletion of one "n" during the processing
-
-        if (typeof val === "bigint") return val.toString() + "n";
-
-        const hasFunctionReplacer = typeof replacer === "function";
-
-        if (hasFunctionReplacer) return replacer.call(this, key, val);
-
-        const isKeyInArrayReplacer =
-          Array.isArray(replacer) && replacer.includes(key);
-
-        if (isKeyInArrayReplacer) return val;
-
-        return val;
-      },
+      createStringifyReplacer(replacer, (val) => val.toString() + "n", true),
       space,
     );
 
@@ -337,9 +383,7 @@ const JSONStringify = (value, replacer, space) => {
       "$1$2$3",
     ); // Delete one "n" off the end of every BigInt value
 
-    const denoisedJSON = processedJSON.replace(noiseStringify, "$1$2$3"); // Remove one "n" off the end of every noisy string
-
-    return denoisedJSON;
+    return processedJSON.replace(noiseStringify, "$1$2$3"); // Remove one "n" off the end of every noisy string
   } catch (error) {
     if (error instanceof RangeError) {
       const convertedJSON = stringifyIteratively(value, replacer, space);
@@ -402,19 +446,9 @@ const isContextSourceSupported = () => {
  * @returns {any} The transformed value.
  */
 const convertMarkedBigIntsReviver = (key, value, context, userReviver) => {
-  const isCustomFormatBigInt =
-    typeof value === "string" && customFormat.test(value);
+  value = decodeMarkedString(value);
 
-  if (isCustomFormatBigInt) value = BigInt(value.slice(0, -1));
-
-  const isNoiseValue = typeof value === "string" && noiseValue.test(value);
-  if (isNoiseValue) value = value.slice(0, -1);
-
-  const hasUserReviver = typeof userReviver === "function";
-
-  if (!hasUserReviver) return value;
-
-  return userReviver(key, value, context);
+  return applyUserReviver(userReviver, undefined, key, value, context);
 };
 
 /**
@@ -434,16 +468,14 @@ const JSONParseV2 = (text, reviver) => {
     const isBigNumber =
       isNumber &&
       (value > Number.MAX_SAFE_INTEGER || value < Number.MIN_SAFE_INTEGER);
-    const isInt = context && intRegex.test(context.source);
-    const isBigInt = isBigNumber && isInt;
+    const hasSource =
+      context !== undefined && typeof context.source === "string";
+    const isIntSource = hasSource && intRegex.test(context.source);
+    const isBigInt = isBigNumber && isIntSource;
 
     if (isBigInt) value = BigInt(context.source);
 
-    const hasCustomReviver = typeof reviver === "function";
-
-    if (!hasCustomReviver) return value;
-
-    return reviver(key, value, context);
+    return applyUserReviver(reviver, undefined, key, value, context);
   });
 };
 
@@ -484,25 +516,9 @@ const applyReviverIteratively = (parsed, userReviver) => {
       }
     } else {
       const { parent, key } = node;
-      let value = parent[key];
+      let value = decodeMarkedString(parent[key]);
 
-      if (typeof value === "string") {
-        const isCustomFormatBigInt = customFormat.test(value);
-
-        if (isCustomFormatBigInt) {
-          value = BigInt(value.slice(0, -1));
-        } else {
-          const isNoise = noiseValue.test(value);
-
-          if (isNoise) value = value.slice(0, -1);
-        }
-      }
-
-      const hasUserReviver = typeof userReviver === "function";
-
-      if (hasUserReviver) {
-        value = userReviver.call(parent, key, value);
-      }
+      value = applyUserReviver(userReviver, parent, key, value);
 
       const isDeleted = value === undefined;
 

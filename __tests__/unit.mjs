@@ -1,10 +1,10 @@
 // ------ Unit tests ------
 
-"use strict";
-
 import { deepStrictEqual } from "assert";
 import { imitateJSONParseWithoutContext } from "./helpers.cjs";
 import { JSONStringify, JSONParse } from "../json-with-bigint.js";
+
+const DEEP_NESTING_DEPTH = 5000;
 
 const test1JSON = `{"zero":9007199254740998,"one":-42,"two":-9007199254740998,"test":["He was\\":[-23432432432434324324324324]",111,9007199254740998,{"test2":-9007199254740998}],"test3":["He was:[-23432432432434324324324324]",111,9007199254740998,{"test2":-9007199254740998,"float":1.9007199254740998,"float2":0.1,"float3":2.9007199254740996,"int":1,"int2":3243243432432434324324324}],"float4":[1.9007199254740998,1111111111111111111111111111111111,0.1,1,54354654654654654654656546546546546]}`;
 const test1Obj = {
@@ -108,6 +108,12 @@ const test7Obj = [
 const test8Obj = { uid: BigInt("1308537228663099396") };
 const test8JSON = '{\n  "uid": 1308537228663099396\n}';
 
+/**
+ * Builds a deeply nested object chain with a string leaf.
+ *
+ * @param {number} depth Nesting depth.
+ * @returns {{ name: string, json: string, value: any }} Fixture object, JSON string, and metadata.
+ */
 function buildDeepNestedJSON(depth) {
   let value = "leaf";
 
@@ -120,19 +126,70 @@ function buildDeepNestedJSON(depth) {
   return { name: `deep-nested (${depth})`, json: jsonString, value };
 }
 
-const deepNestedJSON = buildDeepNestedJSON(5000);
+/**
+ * Builds a deeply nested `{ nested }` chain terminating at `leaf`.
+ *
+ * @param {any} leaf Leaf value placed at the deepest level.
+ * @param {number} depth Number of `{ nested }` wrappers.
+ * @returns {any} Root of the nested object chain.
+ */
+function buildDeepNestedObject(leaf, depth) {
+  let current = leaf;
+
+  for (let i = 0; i < depth; i++) {
+    current = { nested: current };
+  }
+
+  return current;
+}
+
+const deepNestedJSON = buildDeepNestedJSON(DEEP_NESTING_DEPTH);
+
+const holderValues = [
+  { redact: true, secret: "root", visible: 1 },
+  { nested: { redact: true, secret: "nested", visible: 2 } },
+  [{ redact: true, secret: "array", visible: 3 }],
+];
+
+const bigIntLeaf = {
+  positive: 9007199254740993n,
+  negative: -9007199254740993n,
+};
+
+const deepBigInts = buildDeepNestedObject(bigIntLeaf, DEEP_NESTING_DEPTH);
+
+const nonNumericValues = [
+  { json: '{"toString":null}', value: { toString: null } },
+  {
+    json: '{"nested":[{"toString":"data","valueOf":false}]}',
+    value: { nested: [{ toString: "data", valueOf: false }] },
+  },
+  {
+    json: '{"toString":42,"id":9007199254740993}',
+    value: { toString: 42, id: 9007199254740993n },
+  },
+];
+
+/**
+ * Replacer used to verify that `this` points to the holder object containing `redact`.
+ *
+ * @this {any}
+ * @param {string} key Property key.
+ * @param {any} value Property value.
+ * @returns {any} `undefined` when redacting a secret field, otherwise `value`.
+ */
+function holderReplacer(key, value) {
+  return key === "secret" && this?.redact ? undefined : value;
+}
 
 const runTests = () => {
-  const holderValues = [
-    { redact: true, secret: "root", visible: 1 },
-    { nested: { redact: true, secret: "nested", visible: 2 } },
-    [{ redact: true, secret: "array", visible: 3 }],
-  ];
-  function holderReplacer(key, value) {
-    return key === "secret" && this?.redact ? undefined : value;
-  }
   const rawJSONDescriptor = Object.getOwnPropertyDescriptor(JSON, "rawJSON");
+  const isRawJSONDescriptor = Object.getOwnPropertyDescriptor(
+    JSON,
+    "isRawJSON",
+  );
   const modes = rawJSONDescriptor ? ["native", "fallback"] : ["fallback"];
+
   for (const mode of modes) {
     try {
       if (mode === "fallback") delete JSON.rawJSON;
@@ -165,16 +222,6 @@ const runTests = () => {
   deepStrictEqual(JSONStringify(JSONParse(test3JSON)), test3JSON);
   console.log("3 test round-trip passed");
 
-  const bigIntLeaf = {
-    positive: 9007199254740993n,
-    negative: -9007199254740993n,
-  };
-  let deepBigInts = bigIntLeaf;
-  for (let i = 0; i < 5000; i++) deepBigInts = { nested: deepBigInts };
-  const isRawJSONDescriptor = Object.getOwnPropertyDescriptor(
-    JSON,
-    "isRawJSON",
-  );
   for (const mode of modes) {
     try {
       if (mode === "fallback") {
@@ -182,7 +229,7 @@ const runTests = () => {
         delete JSON.isRawJSON;
       }
       let result = JSONParse(JSONStringify(deepBigInts));
-      for (let i = 0; i < 5000; i++) result = result.nested;
+      for (let i = 0; i < DEEP_NESTING_DEPTH; i++) result = result.nested;
       deepStrictEqual(result, bigIntLeaf);
       console.log(`Deep BigInt round-trip passed (${mode})`);
     } finally {
@@ -212,13 +259,13 @@ const runTests = () => {
     { keep: 1 },
   );
   deepStrictEqual(
-    JSONParse("-9007199254740993", (_key, value) =>
+    JSONParse("-9007199254740993", (key, value) =>
       typeof value === "bigint" ? String(value) : value,
     ),
     "-9007199254740993",
   );
   deepStrictEqual(
-    JSONParse('[9007199254740993,1,"9n","9nn"]', (_key, value) => {
+    JSONParse('[9007199254740993,1,"9n","9nn"]', (key, value) => {
       if (typeof value === "bigint") return `big:${value}`;
       return typeof value === "string" ? value.toUpperCase() : value;
     }),
@@ -241,17 +288,6 @@ const runTests = () => {
   deepStrictEqual(JSONParse(JSONStringify(test8Obj, null, 2)), test8Obj);
   console.log("8 test round-trip passed");
 
-  const nonNumericValues = [
-    { json: '{"toString":null}', value: { toString: null } },
-    {
-      json: '{"nested":[{"toString":"data","valueOf":false}]}',
-      value: { nested: [{ toString: "data", valueOf: false }] },
-    },
-    {
-      json: '{"toString":42,"id":9007199254740993}',
-      value: { toString: 42, id: 9007199254740993n },
-    },
-  ];
   for (const { json, value } of nonNumericValues) {
     deepStrictEqual(JSONParse(json), value);
     deepStrictEqual(
