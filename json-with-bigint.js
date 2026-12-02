@@ -552,11 +552,24 @@ const applyReviverIteratively = (parsed, userReviver) => {
 const serializeBigInts = (text) => {
   return text.replace(
     stringsOrLargeNumbers,
-    (match, digits, fractional, exponential) => {
+    (match, digits, fractional, exponential, offset) => {
       const isString = match[0] === '"';
       const isNoise = isString && noiseValueWithQuotes.test(match);
 
-      if (isNoise) return match.substring(0, match.length - 1) + 'n"'; // Mark noise values with additional "n" to offset the deletion of one "n" during the processing
+      if (isNoise) {
+        let next = offset + match.length;
+        while (
+          text[next] === " " ||
+          text[next] === "\t" ||
+          text[next] === "\r" ||
+          text[next] === "\n"
+        ) {
+          next++;
+        }
+        if (text[next] === ":") return match;
+
+        return match.substring(0, match.length - 1) + 'n"';
+      }
 
       const hasFractionalOrExponential = fractional || exponential;
 
