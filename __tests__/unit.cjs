@@ -2,7 +2,7 @@
 
 "use strict";
 
-const { deepStrictEqual } = require("assert");
+const { deepStrictEqual, throws } = require("assert");
 const {
   imitateJSONParseWithoutContext,
   originalParse,
@@ -305,6 +305,36 @@ const runTests = () => {
     );
   }
   console.log("Reviver holder tests passed");
+
+  for (const json of ["1", '{"value":1}', "[1]", "9007199254740993"]) {
+    const failure = new RangeError("reviver validation failed");
+    let calls = 0;
+    throws(
+      () =>
+        JSONParse(json, (_key, value) => {
+          calls++;
+          if (calls === 1) throw failure;
+          return value;
+        }),
+      error => error === failure,
+    );
+    deepStrictEqual(calls, 1);
+  }
+  console.log("Reviver RangeError propagation tests passed");
+
+  const deepReviverJSON =
+    "[".repeat(DEEP_NESTING_DEPTH) + "1" + "]".repeat(DEEP_NESTING_DEPTH);
+  let deepReviverCalls = 0;
+  let deepReviverResult = JSONParse(deepReviverJSON, (_key, value) => {
+    deepReviverCalls++;
+    return value;
+  });
+  for (let i = 0; i < DEEP_NESTING_DEPTH; i++) {
+    deepReviverResult = deepReviverResult[0];
+  }
+  deepStrictEqual(deepReviverResult, 1);
+  deepStrictEqual(deepReviverCalls, DEEP_NESTING_DEPTH + 1);
+  console.log("Deep reviver traversal tests passed");
 
   deepStrictEqual(JSONParse(test6JSON), test6Obj);
   console.log("6 test passed");
