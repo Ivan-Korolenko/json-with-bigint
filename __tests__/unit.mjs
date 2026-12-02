@@ -330,6 +330,28 @@ const runTests = () => {
   deepStrictEqual(JSONParse(null), null);
   console.log("Non-string parse input tests passed");
 
+  const noiseKeyJSONs = [
+    '{"9n":"first","9\\u006en":"second"}',
+    '{"nested":[{"-9nn" \t\r\n: "9n","9nnn":2}]}',
+  ];
+  for (const json of noiseKeyJSONs) {
+    deepStrictEqual(JSONParse(json), originalParse(json));
+  }
+  deepStrictEqual(
+    JSONParse('{"9n":9007199254740993,"text":"9n"}'),
+    { "9n": 9007199254740993n, text: "9n" },
+  );
+  const deepNoiseKeys =
+    '{"nested":'.repeat(DEEP_NESTING_DEPTH) +
+    noiseKeyJSONs[0] +
+    "}".repeat(DEEP_NESTING_DEPTH);
+  let noiseKeyLeaf = JSONParse(deepNoiseKeys);
+  for (let i = 0; i < DEEP_NESTING_DEPTH; i++) {
+    noiseKeyLeaf = noiseKeyLeaf.nested;
+  }
+  deepStrictEqual(noiseKeyLeaf, originalParse(noiseKeyJSONs[0]));
+  console.log("Noise-like property name tests passed");
+
   try {
     JSONParse(JSONStringify(JSONParse(deepNestedJSON.json)));
     console.log("Deep nested test passed");
