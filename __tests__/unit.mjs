@@ -171,10 +171,11 @@ const runTests = () => {
   };
   let deepBigInts = bigIntLeaf;
   for (let i = 0; i < 5000; i++) deepBigInts = { nested: deepBigInts };
-  const rawJSONDescriptor = Object.getOwnPropertyDescriptor(JSON, "rawJSON");
-  const isRawJSONDescriptor = Object.getOwnPropertyDescriptor(JSON, "isRawJSON");
-  const stringifyModes = rawJSONDescriptor ? ["native", "fallback"] : ["fallback"];
-  for (const mode of stringifyModes) {
+  const isRawJSONDescriptor = Object.getOwnPropertyDescriptor(
+    JSON,
+    "isRawJSON",
+  );
+  for (const mode of modes) {
     try {
       if (mode === "fallback") {
         delete JSON.rawJSON;
@@ -253,7 +254,10 @@ const runTests = () => {
   ];
   for (const { json, value } of nonNumericValues) {
     deepStrictEqual(JSONParse(json), value);
-    deepStrictEqual(JSONParse(json, (_key, parsed) => parsed), value);
+    deepStrictEqual(
+      JSONParse(json, (_key, parsed) => parsed),
+      value,
+    );
   }
   console.log("Non-numeric value coercion tests passed");
 
