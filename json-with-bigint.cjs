@@ -387,6 +387,8 @@ const JSONStringify = (value, replacer, space) => {
       space,
     );
 
+    if (convertedToCustomJSON === undefined) return undefined;
+
     const processedJSON = convertedToCustomJSON.replace(
       bigIntsStringify,
       "$1$2$3",

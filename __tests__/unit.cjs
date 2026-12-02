@@ -252,6 +252,22 @@ const runTests = () => {
       if (mode === "fallback") delete JSON.rawJSON;
       deepStrictEqual(JSONStringify(0n), "0");
       console.log(`Zero BigInt serialization tests passed (${mode})`);
+      for (const value of [
+        function omitted() {},
+        Symbol("omitted"),
+        {
+          toJSON() {
+            return undefined;
+          },
+        },
+      ]) {
+        deepStrictEqual(JSONStringify(value), JSON.stringify(value));
+      }
+      deepStrictEqual(
+        JSONStringify({ keep: 1 }, () => undefined),
+        JSON.stringify({ keep: 1 }, () => undefined),
+      );
+      console.log(`Omitted root serialization tests passed (${mode})`);
     } finally {
       if (rawJSONDescriptor) {
         Object.defineProperty(JSON, "rawJSON", rawJSONDescriptor);
