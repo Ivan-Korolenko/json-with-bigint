@@ -3,7 +3,10 @@
 "use strict";
 
 const { deepStrictEqual } = require("assert");
-const { imitateJSONParseWithoutContext } = require("./helpers.cjs");
+const {
+  imitateJSONParseWithoutContext,
+  originalParse,
+} = require("./helpers.cjs");
 const { JSONStringify, JSONParse } = require("../json-with-bigint.cjs");
 
 const DEEP_NESTING_DEPTH = 5000;
@@ -274,6 +277,22 @@ const runTests = () => {
     ["big:9007199254740993", 1, "9N", "9NN"],
   );
   console.log("Converted-value reviver tests passed");
+
+  const holderJSON = [
+    '{"redact":true,"secret":"root","visible":1}',
+    '{"nested":{"redact":true,"secret":"nested","visible":2}}',
+    '[{"redact":true,"secret":"array","visible":3}]',
+  ];
+  function holderReviver(key, value) {
+    return key === "secret" && this?.redact ? undefined : value;
+  }
+  for (const json of holderJSON) {
+    deepStrictEqual(
+      JSONParse(json, holderReviver),
+      originalParse(json, holderReviver),
+    );
+  }
+  console.log("Reviver holder tests passed");
 
   deepStrictEqual(JSONParse(test6JSON), test6Obj);
   console.log("6 test passed");
