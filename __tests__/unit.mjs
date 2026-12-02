@@ -1,10 +1,7 @@
 // ------ Unit tests ------
 
 import { deepStrictEqual } from "assert";
-import {
-  imitateJSONParseWithoutContext,
-  originalParse,
-} from "./helpers.cjs";
+import { imitateJSONParseWithoutContext, originalParse } from "./helpers.cjs";
 import { JSONStringify, JSONParse } from "../json-with-bigint.js";
 
 const DEEP_NESTING_DEPTH = 5000;
@@ -245,6 +242,18 @@ const runTests = () => {
     }
   }
 
+  for (const mode of modes) {
+    try {
+      if (mode === "fallback") delete JSON.rawJSON;
+      deepStrictEqual(JSONStringify(0n), "0");
+      console.log(`Zero BigInt serialization tests passed (${mode})`);
+    } finally {
+      if (rawJSONDescriptor) {
+        Object.defineProperty(JSON, "rawJSON", rawJSONDescriptor);
+      }
+    }
+  }
+
   deepStrictEqual(JSONParse(test4JSON), test4Obj);
   console.log("4 test passed");
   deepStrictEqual(JSONStringify(JSONParse(test4JSON)), test4JSON);
@@ -315,6 +324,11 @@ const runTests = () => {
     );
   }
   console.log("Non-numeric value coercion tests passed");
+
+  deepStrictEqual(JSONParse(123), 123);
+  deepStrictEqual(JSONParse(true), true);
+  deepStrictEqual(JSONParse(null), null);
+  console.log("Non-string parse input tests passed");
 
   try {
     JSONParse(JSONStringify(JSONParse(deepNestedJSON.json)));
