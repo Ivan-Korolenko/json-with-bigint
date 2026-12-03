@@ -306,6 +306,46 @@ const runTests = () => {
   deepStrictEqual(JSONStringify(JSONParse(test6JSON)), test6JSON);
   console.log("6 test round-trip passed");
 
+  const reviverPropertyCases = [
+    {
+      json: '{"__proto__":{"marker":true}}',
+      key: "__proto__",
+      reviver(key, value) {
+        if (key === "__proto__") delete this[key];
+        return value;
+      },
+    },
+    ...[false, true].map(omit => ({
+      json: '{"value":1}',
+      key: "value",
+      reviver(key, value) {
+        if (key === "value") {
+          Object.defineProperty(this, key, {
+            value: 2,
+            writable: false,
+            configurable: false,
+          });
+          return omit ? undefined : 3;
+        }
+        return value;
+      },
+    })),
+  ];
+  for (const fixture of reviverPropertyCases) {
+    const expected = originalParse(fixture.json, fixture.reviver);
+    for (const depth of [0, DEEP_NESTING_DEPTH]) {
+      const json = "[".repeat(depth) + fixture.json + "]".repeat(depth);
+      let actual = JSONParse(json, fixture.reviver);
+      for (let i = 0; i < depth; i++) actual = actual[0];
+      deepStrictEqual(actual, expected);
+      deepStrictEqual(
+        Object.getOwnPropertyDescriptor(actual, fixture.key),
+        Object.getOwnPropertyDescriptor(expected, fixture.key),
+      );
+    }
+  }
+  console.log("Reviver property operation tests passed");
+
   deepStrictEqual(JSONParse(test7JSON), test7Obj);
   console.log("7 test passed");
   deepStrictEqual(JSONStringify(JSONParse(test7JSON)), test7JSON);
