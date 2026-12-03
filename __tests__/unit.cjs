@@ -222,6 +222,34 @@ const runTests = () => {
   deepStrictEqual(JSONStringify(JSONParse(test2JSON)), test2TersedJSON);
   console.log("2 test round-trip passed");
 
+  for (const mode of modes) {
+    try {
+      if (mode === "fallback") delete JSON.rawJSON;
+      for (const mutation of ["append", "shrink"]) {
+        function mutateArray(key, value) {
+          if (Array.isArray(this) && key === "0") {
+            if (mutation === "append") this.push(3);
+            else this.length = 1;
+          }
+          return value;
+        }
+        const expected = JSON.stringify([1, 2], mutateArray);
+        for (const depth of [0, DEEP_NESTING_DEPTH]) {
+          let value = [1, 2];
+          for (let i = 0; i < depth; i++) value = { nested: value };
+          let actual = originalParse(JSONStringify(value, mutateArray));
+          for (let i = 0; i < depth; i++) actual = actual.nested;
+          deepStrictEqual(actual, originalParse(expected));
+        }
+      }
+      console.log(`Array length snapshot tests passed (${mode})`);
+    } finally {
+      if (rawJSONDescriptor) {
+        Object.defineProperty(JSON, "rawJSON", rawJSONDescriptor);
+      }
+    }
+  }
+
   deepStrictEqual(JSONParse(test3JSON), test3Obj);
   console.log("3 test passed");
   deepStrictEqual(JSONStringify(JSONParse(test3JSON)), test3JSON);
