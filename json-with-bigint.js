@@ -157,6 +157,7 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
       key: "",
       val: rootProcessed,
       isArray: Array.isArray(rootProcessed),
+      length: Array.isArray(rootProcessed) ? rootProcessed.length : 0,
       keys: Array.isArray(rootProcessed) ? null : Object.keys(rootProcessed),
       index: 0,
       first: true,
@@ -176,7 +177,7 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
     let isDone = false;
 
     if (node.isArray) {
-      if (node.index < node.val.length) {
+      if (node.index < node.length) {
         if (!node.first) chunks.push(",");
 
         if (space) chunks.push("\n" + space.repeat(level));
@@ -205,6 +206,7 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
               key: String(node.index),
               val: childVal,
               isArray: Array.isArray(childVal),
+              length: Array.isArray(childVal) ? childVal.length : 0,
               keys: Array.isArray(childVal) ? null : Object.keys(childVal),
               index: 0,
               first: true,
@@ -258,6 +260,7 @@ const stringifyIteratively = (rootValue, replacer, spaceParam) => {
             key: k,
             val: childVal,
             isArray: Array.isArray(childVal),
+            length: Array.isArray(childVal) ? childVal.length : 0,
             keys: Array.isArray(childVal) ? null : Object.keys(childVal),
             index: 0,
             first: true,
